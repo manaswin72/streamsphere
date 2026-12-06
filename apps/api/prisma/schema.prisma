@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  VIEWER
+  EDITOR
+  MEDIA_OPS
+  SUPPORT
+  ADMIN
+}
+
+enum ContentStatus {
+  DRAFT
+  PROCESSING
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AssetStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+  PAST_DUE
+}
+
+model User {
+  id              String             @id @default(cuid())
+  email           String             @unique
+  passwordHash    String
+  name            String
+  role            Role               @default(VIEWER)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  subscriptions   Subscription[]
+  playlists       Playlist[]
+  progress        WatchProgress[]
+  sessions        PlaybackSession[]
+  refreshTokens   RefreshToken[]
+}
+
+model Content {
+  id             String          @id @default(cuid())
+  title          String
+  slug           String          @unique
+  description    String          @db.Text
+  type           String          @default("MOVIE")
+  category       String
+  year           Int
+  durationSec    Int
+  rating         String          @default("PG-13")
+  posterUrl      String
+  backdropUrl    String
+  tags           String[]
+  status         ContentStatus   @default(DRAFT)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  assets         MediaAsset[]
+  progress       WatchProgress[]
+  playlistItems  PlaylistItem[]
+  playback       PlaybackSession[]
+
+  @@index([status, category])
+  @@index([title])
+}
+
+model MediaAsset {
+  id          String      @id @default(cuid())
+  contentId   String
+  content     Content     @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  storageKey  String      @unique
+  mimeType    String
+  sizeBytes   BigInt
+  thumbnailKey String?
+  playbackKey  String?
+  metadata    Json?
+  status      AssetStatus @default(UPLOADED)
+  createdAt   DateTime    @default(now())
+  jobs        ProcessingJob[]
+
+  @@index([contentId, status])
+}
+
+model ProcessingJob {
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  idempotencyKey String @unique
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  error       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan        String
+  status      SubscriptionStatus
+  startsAt    DateTime
+  endsAt      DateTime
+  providerRef String?            @unique
+  createdAt   DateTime           @default(now())
+
+  @@index([userId, status, endsAt])
+}
+
+model Playlist {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  isPublic  Boolean        @default(false)
+  createdAt DateTime       @default(now())
+  items     PlaylistItem[]
+
+  @@index([userId])
+}
+
+model PlaylistItem {
+  playlistId String
+  contentId  String
+  position   Int
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  addedAt    DateTime @default(now())
+
+  @@id([playlistId, contentId])
+  @@unique([playlistId, position])
+}
+
+model WatchProgress {
+  userId      String
+  contentId   String
+  positionSec Int
+  completed   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content     Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@id([userId, contentId])
+  @@index([userId, updatedAt])
+}
+
+model PlaybackSession {
+  id             String   @id @default(cuid())
+  userId         String
+  contentId      String
+  deviceId       String
+  playbackTokenId String @unique
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content        Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deviceId, expiresAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+}

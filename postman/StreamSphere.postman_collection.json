@@ -1,0 +1,58 @@
+{
+  "info": {
+    "name": "StreamSphere API",
+    "description": "Local development and sandbox API workflows.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "contentId", "value": "" },
+    { "key": "playlistId", "value": "" }
+  ],
+  "item": [
+    { "name": "Health", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+    {
+      "name": "Login demo admin",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "const body = pm.response.json().data;",
+        "pm.collectionVariables.set('accessToken', body.accessToken);",
+        "pm.collectionVariables.set('refreshToken', body.refreshToken);"
+      ], "type": "text/javascript" } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"admin@streamsphere.local\",\"password\":\"StreamSphereDemo!2025\"}" },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    { "name": "Browse catalog", "request": { "method": "GET", "url": "{{baseUrl}}/catalog?page=1&limit=12" } },
+    {
+      "name": "Current subscription",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/subscriptions/me" }
+    },
+    {
+      "name": "Create playlist",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('playlistId', pm.response.json().data.id);"], "type": "text/javascript" } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"name\":\"Weekend picks\",\"isPublic\":false}" },
+        "url": "{{baseUrl}}/playlists"
+      }
+    },
+    {
+      "name": "Watch history",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/watch-progress" }
+    },
+    {
+      "name": "Recommendations",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/recommendations" }
+    },
+    {
+      "name": "Admin analytics",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }], "url": "{{baseUrl}}/admin/analytics" }
+    }
+  ]
+}
